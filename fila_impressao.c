@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define MAX_TRABALHOS 100
+#define ARQUIVO_CSV "fila_impressao.csv"
 
 typedef struct {
     int id;
@@ -115,6 +117,89 @@ int buscarNaFilaPrioritaria(const FilaPrioritariaCircular *fila, int id) {
 
 int idJaExiste(const FilaNormal *normal, const FilaPrioritariaCircular *prioritaria, int id) {
     return buscarNaFilaNormal(normal, id) != -1 || buscarNaFilaPrioritaria(prioritaria, id) != -1;
+}
+
+void carregarFilasCSV(FilaNormal *normal, FilaPrioritariaCircular *prioritaria) {
+    FILE *arquivo;
+    char linha[256], linha_copia[256], *campo;
+    int id, paginas;
+    char arquivo_nome[50], tipo;
+
+    arquivo = fopen(ARQUIVO_CSV, "r");
+    if (arquivo == NULL) {
+        printf("Arquivo CSV nao encontrado. Iniciando com filas vazias.\n\n");
+        return;
+    }
+
+    fgets(linha, sizeof(linha), arquivo);
+
+    while (fgets(linha, sizeof(linha), arquivo) != NULL) {
+        strcpy(linha_copia, linha);
+        linha_copia[strcspn(linha_copia, "\n")] = '\0';
+
+        campo = strtok(linha_copia, ";");
+        if (campo == NULL) continue;
+        id = atoi(campo);
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        strncpy(arquivo_nome, campo, sizeof(arquivo_nome) - 1);
+        arquivo_nome[sizeof(arquivo_nome) - 1] = '\0';
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        paginas = atoi(campo);
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        tipo = campo[0];
+
+        if (tipo == 'P' && !filaPrioritariaCheia(prioritaria)) {
+            prioritaria->tras = (prioritaria->tras + 1) % MAX_TRABALHOS;
+            prioritaria->itens[prioritaria->tras].id = id;
+            strcpy(prioritaria->itens[prioritaria->tras].arquivo, arquivo_nome);
+            prioritaria->itens[prioritaria->tras].paginas = paginas;
+            prioritaria->itens[prioritaria->tras].tipo = tipo;
+            prioritaria->quantidade++;
+        } else if (tipo == 'N' && !filaNormalCheia(normal)) {
+            normal->itens[normal->quantidade].id = id;
+            strcpy(normal->itens[normal->quantidade].arquivo, arquivo_nome);
+            normal->itens[normal->quantidade].paginas = paginas;
+            normal->itens[normal->quantidade].tipo = tipo;
+            normal->quantidade++;
+        }
+    }
+
+    fclose(arquivo);
+    printf("Filas carregadas com sucesso. Normal: %d | Prioritaria: %d\n\n", normal->quantidade, prioritaria->quantidade);
+}
+
+void salvarFilasCSV(const FilaNormal *normal, const FilaPrioritariaCircular *prioritaria) {
+    FILE *arquivo;
+    int i, idx;
+
+    arquivo = fopen(ARQUIVO_CSV, "w");
+    if (arquivo == NULL) {
+        printf("Erro ao abrir arquivo para escrita.\n");
+        return;
+    }
+
+    fprintf(arquivo, "id;arquivo;paginas;tipo\n");
+
+    for (i = 0; i < normal->quantidade; i++) {
+        fprintf(arquivo, "%d;%s;%d;%c\n",
+                normal->itens[i].id, normal->itens[i].arquivo,
+                normal->itens[i].paginas, normal->itens[i].tipo);
+    }
+
+    for (i = 0; i < prioritaria->quantidade; i++) {
+        idx = indiceFisicoPrioritario(prioritaria, i);
+        fprintf(arquivo, "%d;%s;%d;%c\n",
+                prioritaria->itens[idx].id, prioritaria->itens[idx].arquivo,
+                prioritaria->itens[idx].paginas, prioritaria->itens[idx].tipo);
+    }
+
+    fclose(arquivo);
 }
 
 void enfileirarNormal(FilaNormal *fila, Trabalho trabalho) {
@@ -258,6 +343,7 @@ void enfileirarTrabalho(FilaNormal *normal, FilaPrioritariaCircular *prioritaria
         enfileirarNormal(normal, novo);
         printf("Trabalho normal enfileirado com sucesso!\n");
     }
+    salvarFilasCSV(normal, prioritaria);
 }
 
 void processarProximo(FilaNormal *normal, FilaPrioritariaCircular *prioritaria) {
@@ -269,6 +355,7 @@ void processarProximo(FilaNormal *normal, FilaPrioritariaCircular *prioritaria) 
         desenfileirarPrioritaria(prioritaria, &processado);
         printf("Processando trabalho prioritario:\n");
         exibirTrabalho(&processado);
+        salvarFilasCSV(normal, prioritaria);
         return;
     }
 
@@ -276,6 +363,7 @@ void processarProximo(FilaNormal *normal, FilaPrioritariaCircular *prioritaria) 
         desenfileirarNormal(normal, &processado);
         printf("Processando trabalho normal:\n");
         exibirTrabalho(&processado);
+        salvarFilasCSV(normal, prioritaria);
         return;
     }
 
@@ -364,12 +452,14 @@ void cancelarTrabalho(FilaNormal *normal, FilaPrioritariaCircular *prioritaria) 
     if (cancelarNaFilaPrioritaria(prioritaria, id, &cancelado)) {
         printf("Trabalho cancelado da fila prioritaria:\n");
         exibirTrabalho(&cancelado);
+        salvarFilasCSV(normal, prioritaria);
         return;
     }
 
     if (cancelarNaFilaNormal(normal, id, &cancelado)) {
         printf("Trabalho cancelado da fila normal:\n");
         exibirTrabalho(&cancelado);
+        salvarFilasCSV(normal, prioritaria);
         return;
     }
 
@@ -394,6 +484,7 @@ int main(void) {
 
     inicializarFilaNormal(&filaNormal);
     inicializarFilaPrioritaria(&filaPrioritaria);
+    carregarFilasCSV(&filaNormal, &filaPrioritaria);
 
     do {
         mostrarMenu();
@@ -427,6 +518,9 @@ int main(void) {
                 break;
         }
     } while (opcao != 0);
+
+    salvarFilasCSV(&filaNormal, &filaPrioritaria);
+    printf("Filas salvas em %s\n", ARQUIVO_CSV);
 
     return 0;
 }

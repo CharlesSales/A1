@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define MAX_CHAMADAS 100
+#define ARQUIVO_CSV "chamadas.csv"
 
 typedef struct {
     int protocolo;
@@ -58,6 +60,73 @@ int buscarProtocolo(const PilhaChamadas *pilha, int protocolo) {
     return -1;
 }
 
+void carregarChamadasCSV(PilhaChamadas *pilha) {
+    FILE *arquivo;
+    char linha[256], linha_copia[256], *campo;
+    int protocolo;
+    char local[50], tipo[30], horario[20];
+
+    arquivo = fopen(ARQUIVO_CSV, "r");
+    if (arquivo == NULL) {
+        printf("Arquivo CSV nao encontrado. Iniciando com pilha vazia.\n\n");
+        return;
+    }
+
+    fgets(linha, sizeof(linha), arquivo);
+
+    while (fgets(linha, sizeof(linha), arquivo) != NULL && pilha->topo < MAX_CHAMADAS - 1) {
+        strcpy(linha_copia, linha);
+        linha_copia[strcspn(linha_copia, "\n")] = '\0';
+
+        campo = strtok(linha_copia, ";");
+        if (campo == NULL) continue;
+        protocolo = atoi(campo);
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        strncpy(local, campo, sizeof(local) - 1);
+        local[sizeof(local) - 1] = '\0';
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        strncpy(tipo, campo, sizeof(tipo) - 1);
+        tipo[sizeof(tipo) - 1] = '\0';
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        strncpy(horario, campo, sizeof(horario) - 1);
+        horario[sizeof(horario) - 1] = '\0';
+
+        pilha->topo++;
+        pilha->itens[pilha->topo].protocolo = protocolo;
+        strcpy(pilha->itens[pilha->topo].local, local);
+        strcpy(pilha->itens[pilha->topo].tipo, tipo);
+        strcpy(pilha->itens[pilha->topo].horario, horario);
+    }
+
+    fclose(arquivo);
+    printf("Pilha carregada com sucesso. Total: %d chamadas.\n\n", pilha->topo + 1);
+}
+
+void salvarChamadasCSV(const PilhaChamadas *pilha) {
+    FILE *arquivo;
+    int i;
+
+    arquivo = fopen(ARQUIVO_CSV, "w");
+    if (arquivo == NULL) {
+        printf("Erro ao abrir arquivo para escrita.\n");
+        return;
+    }
+
+    fprintf(arquivo, "protocolo;local;tipo;horario\n");
+    for (i = 0; i <= pilha->topo; i++) {
+        fprintf(arquivo, "%d;%s;%s;%s\n",
+                pilha->itens[i].protocolo, pilha->itens[i].local,
+                pilha->itens[i].tipo, pilha->itens[i].horario);
+    }
+    fclose(arquivo);
+}
+
 void registrarChamada(PilhaChamadas *pilha) {
     Chamada nova;
 
@@ -86,6 +155,7 @@ void registrarChamada(PilhaChamadas *pilha) {
     pilha->itens[pilha->topo] = nova;
 
     printf("Chamada registrada com sucesso no topo da pilha!\n");
+    salvarChamadasCSV(pilha);
 }
 
 void consultarUltimaChamada(const PilhaChamadas *pilha) {
@@ -123,6 +193,7 @@ void atenderChamada(PilhaChamadas *pilha) {
     printf("Local: %s\n", atendida.local);
     printf("Tipo: %s\n", atendida.tipo);
     printf("Horario: %s\n", atendida.horario);
+    salvarChamadasCSV(pilha);
 }
 
 void listarPilha(const PilhaChamadas *pilha) {
@@ -159,6 +230,7 @@ int main(void) {
     int opcao;
 
     inicializarPilha(&pilha);
+    carregarChamadasCSV(&pilha);
 
     do {
         mostrarMenu();
@@ -190,5 +262,7 @@ int main(void) {
         }
     } while (opcao != 0);
 
+    salvarChamadasCSV(&pilha);
+    printf("Pilha salva em %s\n", ARQUIVO_CSV);
     return 0;
 }

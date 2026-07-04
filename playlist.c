@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define MAX_MUSICAS 100
+#define ARQUIVO_CSV "playlist.csv"
 
 typedef struct {
     int id;
@@ -48,6 +50,82 @@ int buscarIndicePorId(const Musica playlist[], int total, int id) {
     return -1;
 }
 
+void carregarPlaylistCSV(Musica playlist[], int *total) {
+    FILE *arquivo;
+    char linha[256], linha_copia[256], *campo;
+    int id, duracao;
+    char titulo[50], artista[50], genero[30];
+
+    arquivo = fopen(ARQUIVO_CSV, "r");
+    if (arquivo == NULL) {
+        printf("Arquivo CSV nao encontrado. Iniciando com playlist vazia.\n\n");
+        return;
+    }
+
+    fgets(linha, sizeof(linha), arquivo);
+
+    while (fgets(linha, sizeof(linha), arquivo) != NULL) {
+        strcpy(linha_copia, linha);
+        linha_copia[strcspn(linha_copia, "\n")] = '\0';
+
+        campo = strtok(linha_copia, ";");
+        if (campo == NULL) continue;
+        id = atoi(campo);
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        strncpy(titulo, campo, sizeof(titulo) - 1);
+        titulo[sizeof(titulo) - 1] = '\0';
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        strncpy(artista, campo, sizeof(artista) - 1);
+        artista[sizeof(artista) - 1] = '\0';
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        duracao = atoi(campo);
+
+        campo = strtok(NULL, ";");
+        if (campo == NULL) continue;
+        strncpy(genero, campo, sizeof(genero) - 1);
+        genero[sizeof(genero) - 1] = '\0';
+
+        if (*total < MAX_MUSICAS) {
+            playlist[*total].id = id;
+            strcpy(playlist[*total].titulo, titulo);
+            strcpy(playlist[*total].artista, artista);
+            playlist[*total].duracao = duracao;
+            strcpy(playlist[*total].genero, genero);
+            (*total)++;
+        }
+    }
+
+    fclose(arquivo);
+    printf("Playlist carregada com sucesso. Total: %d musicas.\n\n", *total);
+}
+
+void salvarPlaylistCSV(const Musica playlist[], int total) {
+    FILE *arquivo;
+    int i;
+
+    arquivo = fopen(ARQUIVO_CSV, "w");
+    if (arquivo == NULL) {
+        printf("Erro ao abrir arquivo para escrita.\n");
+        return;
+    }
+
+    fprintf(arquivo, "id;titulo;artista;duracao;genero\n");
+
+    for (i = 0; i < total; i++) {
+        fprintf(arquivo, "%d;%s;%s;%d;%s\n",
+                playlist[i].id, playlist[i].titulo, playlist[i].artista,
+                playlist[i].duracao, playlist[i].genero);
+    }
+
+    fclose(arquivo);
+}
+
 void inserirMusica(Musica playlist[], int *total) {
     Musica nova;
 
@@ -81,6 +159,7 @@ void inserirMusica(Musica playlist[], int *total) {
     (*total)++;
 
     printf("Musica cadastrada com sucesso!\n");
+    salvarPlaylistCSV(playlist, *total);
 }
 
 void buscarMusica(const Musica playlist[], int total) {
@@ -134,6 +213,7 @@ void editarMusica(Musica playlist[], int total) {
     lerTexto("Novo genero: ", playlist[indice].genero, sizeof(playlist[indice].genero));
 
     printf("Musica atualizada com sucesso!\n");
+    salvarPlaylistCSV(playlist, total);
 }
 
 void excluirMusica(Musica playlist[], int *total) {
@@ -159,6 +239,7 @@ void excluirMusica(Musica playlist[], int *total) {
 
     (*total)--;
     printf("Musica removida com sucesso!\n");
+    salvarPlaylistCSV(playlist, *total);
 }
 
 void listarPlaylist(const Musica playlist[], int total) {
@@ -197,6 +278,8 @@ int main(void) {
     int total = 0;
     int opcao;
 
+    carregarPlaylistCSV(playlist, &total);
+
     do {
         mostrarMenu();
 
@@ -229,6 +312,9 @@ int main(void) {
                 break;
         }
     } while (opcao != 0);
+
+    salvarPlaylistCSV(playlist, total);
+    printf("Playlist salva em %s\n", ARQUIVO_CSV);
 
     return 0;
 }
